@@ -27,7 +27,8 @@ soft vest, plus the blow of the energy it stops.
 | Ammunition | Gets through |
 |---|---|
 | .22, .380, .38, 9 mm, .45, .357 | 9 to 18% |
-| .44 Magnum, 5.7 mm, .50 AE | 25 to 29% |
+| .44 Magnum, .50 AE | 25 to 29% |
+| 5.7 mm (armor-piercing SS190) | 83% |
 | 5.56, 7.62x39 | 86 to 89% |
 | .308, 6.5 Creedmoor | 94% |
 | .338, .50 BMG | 100% |
@@ -54,7 +55,7 @@ Settings are at the top of `armor_pierce.luau`.
 | 5.56, 7.62x39 | 75% |
 
 A belly hit has half the chest chance (.308 and up: 50%) and kills in 30 to 90 s. Handgun bullets and pellets that a vest stops
-do not count. The steps between the handgun calibers follow the odds of death in
+do not count; the 5.7 mm goes through and does. The steps between the handgun calibers follow the odds of death in
 [Braga and Cook 2018](https://jamanetwork.com/journals/jamanetworkopen/fullarticle/10.1001/jamanetworkopen.2018.0845); the
 starting 10%, the other chances and all times are estimates. Story characters are left out, except for headshots at the game's own full damage.
 
@@ -83,11 +84,11 @@ offline runner from VISE's Developer SDK.
 
 ## Status
 
-Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.7, Headshot Lethal 0.4.6.
+Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.8, Headshot Lethal 0.4.7.
 
 Used in game together, with the Euphoria patch below, on 2026-12-23, last on VODKA 0.9.1. The log confirmed headshots
 (helmets included), .308, 5.56 and 7.62x39 hits with and without vests, and people staying down until they die. Headshot
-Lethal 0.4.6 only removes a log line from the 0.4.5 used in that test. Belly wounds, the .22 and most handgun chances were not checked one by one in game.
+Lethal 0.4.6 only removes a log line from the 0.4.5 used in that test. Armor Pierce 0.4.8 and Headshot Lethal 0.4.7 only change the 5.7 mm on vests; that was not tried in game. Belly wounds, the .22 and most handgun chances were not checked one by one in game.
 
 ## Credits and license
 

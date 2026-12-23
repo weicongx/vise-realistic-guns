@@ -1,4 +1,4 @@
--- Headshot Lethal 0.4.6: your gunshots to the head always kill, and so does one chest hit from a
+-- Headshot Lethal 0.4.7: your gunshots to the head always kill, and so does one chest hit from a
 -- full-power rifle (.308 and up). Other chest hits can be fatal too, by caliber. A VISE Luau script for GTA VI 1.0.2.1.
 --
 -- Other mods can give people hidden health, enough to survive the game's own headshot damage. This
@@ -62,7 +62,7 @@ caliber(".380", 0.20, 14, "handgun", { 0xA0F6D6A7 })
 caliber(".38 Special", 0.20, 14, "handgun", { 0xB0942FB7, 0x40C2BFB8 })
 caliber("9 mm", 0.20, 14, "handgun", { 0xB46F4EFE, 0x362C337E, 0x58A6DAA2, 0x5875B5DC, 0x9FCAD864,
 	0xE685E32F, 0x42A2194A, 0x9B877501, 0xEDDA1BF8, 0x5EA6E528, 0x817F229B, 0x241C85A2, 0x3B209582 })
-caliber("5.7 mm", 0.20, 14, "handgun", { 0x78F78BAD })
+caliber("5.7 mm", 0.20, 14, "pdw", { 0x78F78BAD }) -- handgun wounds, but it goes through a soft vest
 caliber(".45", 0.35, 14, "handgun", { 0x63701876 })
 caliber(".357", 0.35, 14, "handgun", { 0x63900E61 })
 caliber(".44 Magnum", 0.50, 20, "handgun", { 0xA96D4140, 0x796A1F2A })
@@ -343,7 +343,7 @@ local function check(h: string, p: Person)
 	if drop < BIG then
 		local head = HEAD[bone]
 		local c = cal
-		local vest = not head and now - p.armor_t < 0.15 and (c ~= nil and c.kind == "rifle")
+		local vest = not head and now - p.armor_t < 0.15 and (c ~= nil and (c.kind == "rifle" or c.kind == "pdw"))
 		local torso = CHEST[bone] or (vest and not BELLY[bone])
 		local chest = SETTINGS.chest and full_power and torso and drop >= (if vest then VEST_MIN else SETTINGS.chest_min)
 		local other = SETTINGS.bleed and c ~= nil and (torso or BELLY[bone]) and drop >= (if vest then VEST_MIN else c.min)
@@ -354,7 +354,7 @@ local function check(h: string, p: Person)
 			return -- the vest mod's share of a hit that was counted already
 		end
 		if not head and not chest and c ~= nil then
-			if c.kind == "rifle" then -- goes through a soft vest
+			if c.kind == "rifle" or c.kind == "pdw" then -- goes through a soft vest
 				p.rolled = now
 				bleed(h, before, hp, c, BELLY[bone] == true)
 			else -- wait a moment to see whether a vest took it
@@ -469,4 +469,4 @@ for _, w in GUN_LIST do
 		vise.log(string.format("headshot: no caliber for gun 0x%08X", w))
 	end
 end
-vise.log("headshot: loaded 0.4.6, " .. (if SETTINGS.enabled then "on" else "off") .. ", " .. #GUN_LIST .. " guns")
+vise.log("headshot: loaded 0.4.7, " .. (if SETTINGS.enabled then "on" else "off") .. ", " .. #GUN_LIST .. " guns")

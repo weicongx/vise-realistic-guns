@@ -1,4 +1,4 @@
--- Armor Pierce 0.4.7: your bullets still wear a vest down, but part of what the vest takes also
+-- Armor Pierce 0.4.8: your bullets still wear a vest down, but part of what the vest takes also
 -- reaches the person: the part of the bullet that goes through, plus the blow of the energy the
 -- vest stops. A shotgun blast also knocks them down, sometimes for good. A VISE Luau script for GTA VI 1.0.2.1.
 --
@@ -32,7 +32,7 @@ local AMMO: { [string]: { number } } = {
 	carbine9 = { 675, 0, 24 }, -- 9 mm from a long barrel
 	acp45 = { 564, 0, 22 }, -- .45 ACP
 	mag357 = { 750, 0, 25 }, -- .357 Magnum
-	fn57 = { 515, 0.15, 21 }, -- 5.7x28
+	fn57 = { 515, 0.80, 21 }, -- 5.7x28: the energy of the armor-piercing SS190 from a P90, made to go through soft vests
 	mag44 = { 1400, 0, 34 }, -- .44 Magnum
 	ae50 = { 2000, 0, 41 }, -- .50 AE
 	buckshot = { 300, 0, 16.2 }, -- one 12 gauge 00 pellet; a soft vest stops it
@@ -378,7 +378,9 @@ local function check(h: string, p: Person)
 			return -- a headshot, or another mod changed their health
 		end
 		local share = math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, 1)
-		extra = math.max(0, math.floor(share * (p.took + loss * SETTINGS.vest_scale) - p.took + 0.5))
+		-- a 5.7 costs too little to fill a vest part, so its points count like a handgun's
+		local point = if gun[2] == "fn57" then SETTINGS.bare_scale else SETTINGS.vest_scale
+		extra = math.max(0, math.floor(share * (p.took + loss * point) - p.took + 0.5))
 	else
 		extra = math.floor(loss * math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, SETTINGS.bare_scale) + 0.5)
 	end
@@ -509,4 +511,4 @@ vise.on_tick(function(dt)
 	end
 end)
 
-log(string.format("loaded 0.4.7, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
+log(string.format("loaded 0.4.8, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
