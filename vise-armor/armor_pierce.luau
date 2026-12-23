@@ -1,4 +1,4 @@
--- Armor Pierce 0.4.5: your bullets still wear a vest down, but part of what the vest takes also
+-- Armor Pierce 0.4.6: your bullets still wear a vest down, but part of what the vest takes also
 -- reaches the person: the part of the bullet that goes through, plus the blow of the energy the
 -- vest stops. A shotgun blast also knocks them down, sometimes for good. A VISE Luau script for GTA VI 1.0.2.1.
 --
@@ -14,7 +14,7 @@ local SETTINGS = {
 	fall_ms = { 5000, 9000 }, -- how long a knockdown they recover from lasts
 	pellets = 8, -- pellets in a shell
 	bullet_scale = 2.5, -- your_bullets in vise-lethal.ini
-	body_scale = 0.8, -- rifles: health a hit without a vest costs, per point of the bullet's full damage
+	vest_scale = 1.45, -- rifles: health one lost point of vest saves (from logs: 5.56 takes 98 without a vest, 24 + 50 points with one)
 	bare_scale = 1.6, -- a hit without a vest, per point of armor the same hit costs (for rounds a vest mostly stops)
 	blast_scale = 1.25, -- vest damage of one close pellet per point of its damage (half of your_bullets 2.5)
 	blast_down_s = 300, -- how long the mod keeps them down, seconds
@@ -362,7 +362,7 @@ local function check(h: string, p: Person)
 			return -- a headshot, or another mod changed their health
 		end
 		local share = math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, 1)
-		extra = math.max(0, math.floor(share * SETTINGS.body_scale * (p.took + loss) - p.took + 0.5))
+		extra = math.max(0, math.floor(share * (p.took + loss * SETTINGS.vest_scale) - p.took + 0.5))
 	else
 		extra = math.floor(loss * math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, SETTINGS.bare_scale) + 0.5)
 	end
@@ -482,4 +482,4 @@ vise.on_tick(function(dt)
 	end
 end)
 
-log(string.format("loaded 0.4.5, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
+log(string.format("loaded 0.4.6, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))

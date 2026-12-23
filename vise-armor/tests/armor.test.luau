@@ -27,7 +27,7 @@ T.test("5.56 mostly goes through", function()
 	local c = T.calls(HP, SIG)
 	T.equal(#c, 1)
 	T.equal(c[1][1], 7)
-	T.equal(c[1][2], 132) -- 0.855 x 0.8 x 100
+	T.equal(c[1][2], 76) -- 0.855 x 1.45 x 100
 	T.equal(c[1][3], 1)
 end)
 T.test(".45 is mostly stopped, second hit counts too", function()
@@ -216,7 +216,7 @@ end)
 
 -- the game already takes health when a rifle hits a vest: { gun, armor lost, taken by the game, added }
 T.test("rifles: only what is missing, never more than without a vest", function()
-	for _, r in { { 0x298D4E30, 50, 47, 19 }, { 0xD20C3144, 50, 71, 20 }, { 0xD20C3144, 50, 96, 14 }, { 0xF6F083A9, 50, 232, 0 } } do
+	for _, r in { { 0x298D4E30, 50, 24, 59 }, { 0xD20C3144, 50, 71, 64 }, { 0xD20C3144, 50, 47, 65 }, { 0xF6F083A9, 50, 210, 73 } } do
 		setup(r[1], 60)
 		T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 500)
 		T.wait(100)
@@ -225,7 +225,7 @@ T.test("rifles: only what is missing, never more than without a vest", function(
 		local c = T.calls(HP, SIG)
 		local added = if #c == 0 then 0 else 500 - r[3] - c[1][2]
 		T.equal(added, r[4])
-		T.equal(added + r[3] <= math.max(r[3], 0.8 * (r[2] + r[3])), true)
+		T.equal(added + r[3] <= r[3] + 1.45 * r[2] + 0.5, true)
 	end
 end)
 T.test("rifle headshot: left to the headshot rules", function()
@@ -239,13 +239,13 @@ end)
 T.test("Euphoria is told about extra damage only when it already counted the hit", function()
 	local got = {}
 	local token = vise.events.on("realistic_guns:vest_damage", function(p) table.insert(got, p) end)
-	setup(0xD20C3144, 60) -- .308: the game took 71, the mod adds 20
+	setup(0xD20C3144, 60) -- .308: the game took 71, the mod adds 64
 	T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 500)
 	T.wait(100)
 	T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 429)
 	shoot(10)
 	T.equal(#got, 1)
-	T.equal(got[1].damage, 20)
+	T.equal(got[1].damage, 64)
 	T.equal(#got[1].ped, 32)
 	setup(0x63701876, 50) -- .45 stopped by the vest: the mod's damage is the only sign of the hit
 	shoot(23)

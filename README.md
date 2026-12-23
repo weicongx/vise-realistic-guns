@@ -26,15 +26,16 @@ soft vest, plus the blow of the energy it stops.
 
 | Ammunition | Gets through |
 |---|---|
-| .22, .380, .38, 9 mm, .45, .357 | 14 to 29% |
-| .44 Magnum, 5.7 mm, .50 AE | 40 to 47% |
+| .22, .380, .38, 9 mm, .45, .357 | 9 to 18% |
+| .44 Magnum, 5.7 mm, .50 AE | 25 to 29% |
 | 5.56, 7.62x39 | 86 to 89% |
 | .308, 6.5 Creedmoor | 94% |
 | .338, .50 BMG | 100% |
 | 12 gauge | 4.5 health per pellet, up to 36 per blast. Two or more pellets knock them down for 5 to 9 s; a full blast keeps half of them down for good, and a second blast always does |
 
-These are shares of the damage the bullet still has when it meets the vest. The game itself lowers that first, so in game a
-5.56 hit on a vest has cost about half of a hit without one (51 against about 98 health), and a .308 about 91. These numbers are estimates, not measurements. Every vest counts as soft armor, and only the player's guns are covered.
+These are shares of the damage the vest would otherwise stop. One part of a vest stops about 73 health at most (50 points of
+armor, each worth about 1.45 health in the logs); anything above that passes in full. A 5.56 hit then costs about 83 health
+instead of 98, a .308 about 134 instead of 142, a .45 about 9 instead of 55. These numbers are estimates, not measurements. Every vest counts as soft armor, and only the player's guns are covered.
 Settings are at the top of `armor_pierce.luau`.
 
 ## Headshot Lethal
@@ -82,7 +83,7 @@ offline runner from VISE's Developer SDK.
 
 ## Status
 
-Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.5, Headshot Lethal 0.4.4.
+Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.6, Headshot Lethal 0.4.4.
 
 Used in game together, with the Euphoria patch below, on 2026-12-23. The log confirmed headshots, .308 and 5.56 hits with and
 without vests, and people staying down until they die. Headshot Lethal 0.4.4 only changes a log line and has been run in the
