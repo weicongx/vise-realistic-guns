@@ -1,0 +1,5 @@
+build/
+*.asi
+*.lib
+*.exp
+*.log

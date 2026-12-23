@@ -1,0 +1,6 @@
+build/
+VISE/
+*.asi
+*.lib
+*.exp
+*.log
