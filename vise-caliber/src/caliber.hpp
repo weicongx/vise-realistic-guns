@@ -11,15 +11,15 @@
 
 namespace caliber {
 
-enum class Class : std::uint8_t { Pistol, Revolver, Smg, Rifle, Sniper, MachineGun };
+enum class Class : std::uint8_t { Pistol, Revolver, Smg, Rifle, Sniper, MachineGun, Shotgun };
 
 // Cartridges, weakest first. `target` is the wanted damage per bullet in stat-card points: 3.5 * sqrt(E / 519), where
 // E is a typical muzzle energy in joules and 519 J is 9 mm, rounded to 0.1. The square root only fits real energies
-// into game damage. Exception: 5.56x45 is set equal to 7.62x39 (the formula gives 6.5). Energies vary by load.
+// into game damage. 5.56x45 lands just below .50 AE. Energies vary by load.
 // Sources: military-history.fandom.com/wiki/Muzzle_energy; for .380, 5.7x28, 9 mm from a 17 inch barrel, 6.5 Creedmoor
 // and .338 Lapua the English Wikipedia page of the cartridge.
 enum class Cal : std::uint8_t {
-    Lr22, Acp380, Special38, Mm9, Mm57, Acp45, Mm9Carbine, Magnum357, Magnum44, Ae50,
+    Lr22, Acp380, Buck12, Special38, Mm9, Mm57, Acp45, Mm9Carbine, Magnum357, Magnum44, Ae50,
     Nato556, Soviet762, Creedmoor65, Nato762, Lapua338, Bmg50, Count
 };
 
@@ -32,7 +32,8 @@ struct CalInfo {
 inline constexpr std::array<CalInfo, static_cast<std::size_t>(Cal::Count)> kCalibers = {{
     {".22 LR", 159, 1.9f},
     {".380 ACP", 275, 2.5f},
-    {".38 Special", 420, 3.1f},
+    {"12 gauge pellet", 300, 2.7f}, // one 00 pellet: a 2400 J load over 8 pellets (estimate)
+    {".38 Special", 300, 2.7f},
     {"9 mm", 519, 3.5f},
     {"5.7x28", 515, 3.5f},
     {".45 ACP", 564, 3.6f},
@@ -40,7 +41,7 @@ inline constexpr std::array<CalInfo, static_cast<std::size_t>(Cal::Count)> kCali
     {".357 Magnum", 750, 4.2f},
     {".44 Magnum", 1400, 5.7f},
     {".50 AE", 2000, 6.9f},
-    {"5.56x45", 1796, 7.0f},
+    {"5.56x45", 1796, 6.5f},
     {"7.62x39", 2070, 7.0f},
     {"6.5 Creedmoor", 3095, 8.5f},
     {".308 / 7.62x51", 3799, 9.5f},
@@ -106,6 +107,20 @@ inline constexpr std::array kGuns = {
 
     Gun{0xD1882243u, "AdB M350", Class::MachineGun, Cal::Nato556, 55.0f},
     Gun{0xF2FB85F4u, "Goodwin LMG 6", Class::MachineGun, Cal::Nato762, 65.0f},
+
+    // The damage of a shotgun counts per pellet.
+    Gun{0xE33BF980u, "Shotgun", Class::Shotgun, Cal::Buck12, 27.0f}, // unnamed variant of the Comshot 12
+    Gun{0x8A47693Cu, "Goodwin Comshot 12", Class::Shotgun, Cal::Buck12, 27.0f},
+    Gun{0x62315124u, "Kozlov KVGA-12", Class::Shotgun, Cal::Buck12, 21.0f},
+    Gun{0xA4C51AAEu, "Girardi Super400", Class::Shotgun, Cal::Buck12, 21.0f},
+    Gun{0x2E40179Cu, "Girardi AZ1200", Class::Shotgun, Cal::Buck12, 21.0f},
+    Gun{0x218CBD7Du, "Girardi Verro", Class::Shotgun, Cal::Buck12, 21.0f},
+    Gun{0x6EE185ACu, "Mason & Keen Longshot", Class::Shotgun, Cal::Buck12, 30.0f},
+    Gun{0xDD26FA33u, "Mason & Keen Shortstraw", Class::Shotgun, Cal::Buck12, 30.0f},
+    Gun{0xF238661Cu, "Fortune & Son Moreland 850", Class::Shotgun, Cal::Buck12, 18.0f},
+    Gun{0x73C0E6BDu, "Fortune & Son Gorse 425", Class::Shotgun, Cal::Buck12, 18.0f},
+    Gun{0x3A7F4DE1u, "Shrewsbury Drifter", Class::Shotgun, Cal::Buck12, 30.0f},
+    Gun{0xF6A49C8Cu, "Shrewsbury Hobo", Class::Shotgun, Cal::Buck12, 30.0f},
 };
 
 inline constexpr std::size_t kGunCount = kGuns.size();

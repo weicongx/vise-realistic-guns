@@ -21,8 +21,8 @@ targets are estimates (marked `est.` in the ini), because no measured figure was
   Restart the game after a change.
 - `[pellet_spread]` (new in 0.4.0): `Gun name = value`, one line per shotgun, absolute (not a factor). Allowed: 0.005 to
   0.2, or `stock`. A line for a gun that has no pellets (anything but the 7 shotguns) is not understood and counts as a
-  bad line; a shotgun without a line keeps its pellets. The shipped ini sets about 0.35 x stock for the combat shotguns
-  (cylinder / improved cylinder, about 1 inch per yard) and 0.25 x stock for the double-barrels (tighter chokes). Measured in game: the stock
+  bad line; a shotgun without a line keeps its pellets. The shipped ini sets 0.0175 for every
+  shotgun: one pattern of about 1 inch per yard (cylinder / improved cylinder). Measured in game: the stock
   KVGA-12 with attachments is about 2.8 in/yd. Variants (Gorse 425, Verro, Shortstraw, Hobo) share their gun's value.
   The comments in the ini give the stock values, the real-life gun and the target group
   in MOA (1 MOA is about 1 inch at 100 yards): 120 * spread * (1 - (1 - aim_error)^2).

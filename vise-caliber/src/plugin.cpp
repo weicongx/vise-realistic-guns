@@ -232,7 +232,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
             return VISE_ERR_ALREADY_REGISTERED;
         if (!api.has_capability("script_tick"))
             return VISE_ERR_NOT_SUPPORTED;
-        if (const auto status = vise::fill_info(info, "vise-caliber", "1.2.0", "VISE"); status != VISE_OK)
+        if (const auto status = vise::fill_info(info, "vise-caliber", "1.3.2", "VISE"); status != VISE_OK)
             return status;
         g = State{};
         g.host = api;

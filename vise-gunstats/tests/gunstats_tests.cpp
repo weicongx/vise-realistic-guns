@@ -1789,20 +1789,15 @@ int main(int argc, char** argv)
         }
         CHECK(is(c.spread[kKz59], 0.5f) && is(c.aim[kKz59], 0.04f));
         CHECK(is(c.spread[kFra], 0.5f) && is(c.aim[kFra], 0.032f));
-        // pellet spread: the seven shotguns, about 0.35 x stock (combat) or 0.25 x stock (double-barrels)
+        // pellet spread: the seven shotguns, one pattern for all
         CHECK(text.find("[pellet_spread]") != std::string::npos && batch_target_count(c) == 7);
         for (std::size_t i = 0; i < kGuns.size(); ++i) {
             CHECK(c.batch[i].has_value() == (kGuns[i].batch > 0.0f));
             if (c.batch[i]) {
                 CHECK(is_batch_target(c, i) && *c.batch[i] >= kMinBatch && *c.batch[i] <= kMaxBatch);
-                const float ratio = *c.batch[i] / kGuns[i].batch;
-                CHECK((ratio > 0.34f && ratio < 0.36f) || (ratio > 0.24f && ratio < 0.26f));
+                CHECK(is(*c.batch[i], 0.0175f));
             }
         }
-        CHECK(is(c.batch[kMoreland], 0.028f) && is(c.batch[find_gun("Girardi AZ1200")], 0.0175f) &&
-              is(c.batch[kShotgun], 0.028f) && is(c.batch[find_gun("Goodwin Comshot 12")], 0.028f) &&
-              is(c.batch[kKvga], 0.0175f) && is(c.batch[find_gun("Mason & Keen Longshot")], 0.0225f) &&
-              is(c.batch[kLastGun], 0.0225f));
         // every rifle and sniper groups tighter than every pistol and revolver: 120 * spread * (1 - (1 - aim)^2)
         for (std::size_t r = kFirstRifle; r <= kLastSniper; ++r)
             for (std::size_t p = kFirstPistol; p <= kLastRevolver; ++p)

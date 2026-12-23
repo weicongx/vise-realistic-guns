@@ -1,6 +1,6 @@
 # vise-caliber
 
-GTA VI 1.0.2.1 single-player plugin for VISE (used with 0.6.2 and 0.9.7). Gun damage follows the caliber's muzzle energy, so rifles hit harder than
+GTA VI 1.0.2.1 single-player plugin for VISE (used with 0.6.2 to 0.9.8). Gun damage follows the caliber's muzzle energy, so most rifles hit harder than
 pistols.
 
 - Install: copy `vise-caliber.asi` and `vise-caliber.ini` into the `plugins` folder. Remove: delete the `.asi`.
@@ -12,5 +12,5 @@ pistols.
 
 Sources: base damage from Vonsek/AmericasM `docs/game/weapons.md`; calibers mostly from vice-city.app/weapons;
 weapon hashes from VISE. Damage per caliber is 3.5 * sqrt(E / 519)
-stat-card points, with E in joules; energy sources are in `src/caliber.hpp`.
+stat-card points, with E in joules (shotguns: one pellet, 300 J); energy sources are in `src/caliber.hpp`.
 MIT. The plugin skeleton comes from vise-lethal by weedude12.

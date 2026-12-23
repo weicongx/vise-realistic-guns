@@ -179,17 +179,17 @@ int main(int argc, char** argv)
     std::puts("-- shipped settings");
     with_plugin(argv[1], [] {
         run(300);
-        check(nearby_calls == 0 && sent.size() == 41, "enemies off: the nearby list is never requested");
+        check(nearby_calls == 0 && sent.size() == 53, "enemies off: the nearby list is never requested");
     });
     check(set_enemies(argv[1], true), "enemies switched on for the next runs");
     std::puts("-- normal play");
     with_plugin(argv[1], [] {
         run(1);
-        check(got(1, 0x298D4E30u, 1.91f) && got(1, kColt, 0.54f), "player: Duke 556 x1.91, Duke 1922 x0.54");
+        check(got(1, 0x298D4E30u, 1.77f) && got(1, kColt, 0.54f), "player: Duke 556 x1.77, Duke 1922 x0.54");
         check(got(20, kAk, 2.10f), "armed person: KZ-59 x2.10");
         check(sent.count({21, kAk}) == 0 && sent.count({23, kAk}) == 0, "dead or gone people are skipped");
-        check(sent.count({22, kPump}) == 0 && sent.count({1, kPump}) == 0, "shotguns are left alone");
-        check(sent.size() == 42, "player has 41 guns changed, plus one enemy entry");
+        check(got(22, kPump, 0.90f) && got(1, kPump, 0.90f), "shotguns: Moreland 850 x0.90");
+        check(sent.size() == 55, "player has 53 guns changed, plus two enemy entries");
         run(120);
         for (const std::uint32_t gun : {0x298D4E30u, kPump, kAk, 0u, 0x3DB03763u}) { // rifle, shotgun, rifle, unarmed, sniper
             player_gun = gun;
@@ -197,7 +197,7 @@ int main(int argc, char** argv)
         }
         player = 5; // respawn or character switch
         run(30);
-        check(got(5, 0x298D4E30u, 1.91f), "a new player ped is picked up within 30 ticks");
+        check(got(5, 0x298D4E30u, 1.77f), "a new player ped is picked up within 30 ticks");
         const int before = log_lines;
         run(600);
         check(log_lines == before, "no log spam");
@@ -207,14 +207,14 @@ int main(int argc, char** argv)
     with_plugin(argv[1], [] {
         nearby.elem = 8;
         run(300);
-        check(nearby_calls == 1 && sent.size() == 41, "enemy side switches itself off, player side keeps working");
+        check(nearby_calls == 1 && sent.size() == 53, "enemy side switches itself off, player side keeps working");
         check(inaccuracy_calls == 0, "the shot inaccuracy native is never called");
     });
     std::puts("-- nearby list pointer is garbage");
     with_plugin(argv[1], [] {
         array_ptr = 0xDEAD0000u;
         run(300);
-        check(nearby_calls == 1 && sent.size() == 41, "no crash, enemy side off, player side keeps working");
+        check(nearby_calls == 1 && sent.size() == 53, "no crash, enemy side off, player side keeps working");
     });
     check(set_enemies(argv[1], false), "enemies switched back off");
     std::printf("%d failed\n", failures);

@@ -49,14 +49,16 @@ static std::uint32_t joaat(std::string_view s)
 
 static float target(std::size_t i) { return info(kGuns[i].cal).target; }
 
-// Every rifle, sniper and machine gun above every pistol, revolver and SMG. Apart: the .22 rifle and the 9 mm carbine.
+// Every rifle, sniper and machine gun above every pistol, revolver and SMG. Apart: the .22 rifle, the 9 mm carbine,
+// and 5.56 against .50 AE, which has slightly more muzzle energy.
 static int longgun_rule_breaks(const Config& c)
 {
     int breaks = 0;
     for (std::size_t r = 0; r < kGunCount; ++r) {
         const bool longgun = kGuns[r].cls >= Class::Rifle && kGuns[r].cal >= Cal::Nato556;
         for (std::size_t p = 0; longgun && p < kGunCount; ++p)
-            if (kGuns[p].cls < Class::Rifle && damage(c, r) <= damage(c, p))
+            if (kGuns[p].cls < Class::Rifle && !(kGuns[r].cal == Cal::Nato556 && kGuns[p].cal == Cal::Ae50) &&
+                damage(c, r) <= damage(c, p))
                 ++breaks;
     }
     return breaks;
@@ -118,8 +120,19 @@ static void test_table()
         {"Fairview FF-50", "weaponspec_sniper_heavy_default"},
         {"AdB M350", "weaponspec_heavy_combatmg_default"},
         {"Goodwin LMG 6", "weaponspec_heavy_gpmg_default"},
+        {"Goodwin Comshot 12", "weaponspec_shotgun_assault_default"},
+        {"Kozlov KVGA-12", "weaponspec_shotgun_auto_default"},
+        {"Girardi Super400", "weaponspec_shotgun_combat_default"},
+        {"Girardi AZ1200", "weaponspec_shotgun_semiauto_default"},
+        {"Girardi Verro", "weaponspec_shotgun_semiauto_short"},
+        {"Mason & Keen Longshot", "weaponspec_shotgun_double_default"},
+        {"Mason & Keen Shortstraw", "weaponspec_shotgun_double_short"},
+        {"Fortune & Son Moreland 850", "weaponspec_shotgun_pumpaction_default"},
+        {"Fortune & Son Gorse 425", "weaponspec_shotgun_pumpaction_short"},
+        {"Shrewsbury Drifter", "weaponspec_shotgun_sbs_default"},
+        {"Shrewsbury Hobo", "weaponspec_shotgun_sbs_short"},
     };
-    CHECK(std::size(names) + 2 == kGunCount); // "Pistol" and "Assault Rifle" have no known spec name
+    CHECK(std::size(names) + 3 == kGunCount); // "Pistol", "Assault Rifle" and "Shotgun" have no known spec name
     for (const auto& [gun, spec] : names)
         check(kGuns[at(gun)].hash == joaat(spec), __LINE__, spec);
     for (std::size_t i = 0; i < kGunCount; ++i) {
@@ -128,8 +141,8 @@ static void test_table()
         CHECK(at(kGuns[i].name) == i);                         // no duplicate name
         CHECK(default_mult(kGuns[i]) >= kMinMult && default_mult(kGuns[i]) <= kMaxMult);
     }
-    // Left alone: shotgun, launcher, stun gun, flare gun, unknown.
-    for (const std::uint32_t h : {0xF238661Cu, 0x1FEF3CBDu, 0xF591E1D5u, 0xCECD88ABu, 0u, 0x12345678u})
+    // Left alone: launcher, stun gun, flare gun, unknown.
+    for (const std::uint32_t h : {0x1FEF3CBDu, 0xF591E1D5u, 0xCECD88ABu, 0u, 0x12345678u})
         CHECK(find_gun(h) == -1);
 }
 
@@ -137,7 +150,7 @@ static void test_maths()
 {
     CHECK(close_to(blend(2.0f, 0.0f), 1.0f) && close_to(blend(2.0f, 1.0f), 2.0f) && close_to(blend(2.0f, 0.5f), 1.5f));
     CHECK(close_to(blend(0.5f, 0.5f), 0.75f));
-    CHECK(close_to(default_mult(kGuns[at("Duke 556")]), 1.91f));  // 42 / 22
+    CHECK(close_to(default_mult(kGuns[at("Duke 556")]), 1.77f));  // 39 / 22
     CHECK(close_to(default_mult(kGuns[at("Duke 1922")]), 0.54f)); // 21.6 / 40
     Config off;
     off.enabled = false;
@@ -147,15 +160,14 @@ static void test_maths()
 
 static void test_order()
 {
-    // The requested chain, strictly rising, with 5.56 = 7.62x39.
-    const Cal chain[] = {Cal::Lr22, Cal::Special38, Cal::Mm9, Cal::Acp45, Cal::Magnum357, Cal::Magnum44, Cal::Ae50,
-                         Cal::Nato556, Cal::Nato762, Cal::Bmg50};
+    // Strictly rising with muzzle energy.
+    const Cal chain[] = {Cal::Lr22, Cal::Special38, Cal::Mm9, Cal::Acp45, Cal::Magnum357, Cal::Magnum44, Cal::Nato556,
+                         Cal::Ae50, Cal::Soviet762, Cal::Nato762, Cal::Bmg50};
     for (std::size_t i = 1; i < std::size(chain); ++i)
         CHECK(info(chain[i - 1]).target < info(chain[i]).target);
-    CHECK(info(Cal::Nato556).target == info(Cal::Soviet762).target);
     for (std::size_t i = 0; i < kCalibers.size(); ++i) {
         const float formula = std::round(35.0f * std::sqrt(static_cast<float>(kCalibers[i].joules) / 519.0f)) / 10.0f;
-        check(close_to(kCalibers[i].target, static_cast<Cal>(i) == Cal::Nato556 ? 7.0f : formula), __LINE__,
+        check(close_to(kCalibers[i].target, formula), __LINE__,
               kCalibers[i].name);
     }
     const Config full;
@@ -199,7 +211,7 @@ static void test_ini()
     const Config bad = parse_ini("[guns]\nNo Such Gun=2\nDuke 556=abc\nDuke 556=1.5x\nDuke 556=nan\nDuke 556=-1\n"
                                  "Duke 556=0\nDuke 556\nDuke 556=\n[caliber]\ntypo=1\nstrength=inf\n[other]\nx=1");
     CHECK(bad.bad_lines == 11);
-    CHECK(close_to(bad.mult[at("Duke 556")], 1.91f) && close_to(bad.strength, 1.0f));
+    CHECK(close_to(bad.mult[at("Duke 556")], 1.77f) && close_to(bad.strength, 1.0f));
 }
 
 static void test_array_header()

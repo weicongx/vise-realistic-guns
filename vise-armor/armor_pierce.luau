@@ -1,6 +1,6 @@
--- Armor Pierce 0.2.1: your bullets still wear a vest down, but part of what the vest takes also
+-- Armor Pierce 0.4.5: your bullets still wear a vest down, but part of what the vest takes also
 -- reaches the person: the part of the bullet that goes through, plus the blow of the energy the
--- vest stops. A solid shotgun blast also puts them on the ground. A VISE Luau script for GTA VI 1.0.2.1.
+-- vest stops. A shotgun blast also knocks them down, sometimes for good. A VISE Luau script for GTA VI 1.0.2.1.
 --
 -- Real soft police vests (NIJ level IIIA) stop common handgun bullets, but the blow behind the
 -- vest still hurts. Rifle bullets go through them. The exact numbers below are estimates.
@@ -8,22 +8,26 @@
 
 local SETTINGS = {
 	enabled = true,
-	strength = 1.0, -- scales every share below (0 = off, 2 = double; a share never passes 100%)
-	blast_knockdown = true, -- a solid shotgun blast to a vest puts them on the ground
-	blast_damage = 80, -- vest damage in one blast that counts as solid (or half of the vest)
-	blast_blow = 36, -- health a full shotgun blast takes through a vest (2400 J x 0.006 x your_bullets 2.5)
-	blast_full = 50, -- vest damage that counts as a full blast: one body part's armor holds no more
-	blast_down_s = { 5, 9 }, -- how long they lie there, seconds
+	strength = 1.0, -- scales every share below (0 = off, 2 = double; never more than a hit without a vest)
+	blast_knockdown = true, -- shotgun blasts to a vest knock people down (one pellet never does)
+	stay_chance = 0.5, -- a full blast: chance that they stay down. Otherwise they get up again
+	fall_ms = { 5000, 9000 }, -- how long a knockdown they recover from lasts
+	pellets = 8, -- pellets in a shell
+	bullet_scale = 2.5, -- your_bullets in vise-lethal.ini
+	body_scale = 0.8, -- rifles: health a hit without a vest costs, per point of the bullet's full damage
+	bare_scale = 1.6, -- a hit without a vest, per point of armor the same hit costs (for rounds a vest mostly stops)
+	blast_scale = 1.25, -- vest damage of one close pellet per point of its damage (half of your_bullets 2.5)
+	blast_down_s = 300, -- how long the mod keeps them down, seconds
 	log_hits = 60, -- armor hits written to vise.log each session
 }
 
 -- Muzzle energy in joules, how much of the bullet goes through a soft vest (0 = stopped, 1 = as if
 -- the vest was not there), and the gun's damage per shot before multipliers (vise-caliber's numbers;
--- a shotgun: the whole blast, 8 pellets of 21).
+-- not used for shotguns).
 local AMMO: { [string]: { number } } = {
 	lr22 = { 159, 0, 11 }, -- .22 LR
 	acp380 = { 275, 0, 15 }, -- .380 ACP
-	sp38 = { 420, 0, 19 }, -- .38 Special
+	sp38 = { 300, 0, 16 }, -- .38 Special
 	mm9 = { 519, 0, 21 }, -- 9 mm
 	carbine9 = { 675, 0, 24 }, -- 9 mm from a long barrel
 	acp45 = { 564, 0, 22 }, -- .45 ACP
@@ -31,8 +35,8 @@ local AMMO: { [string]: { number } } = {
 	fn57 = { 515, 0.15, 21 }, -- 5.7x28
 	mag44 = { 1400, 0, 34 }, -- .44 Magnum
 	ae50 = { 2000, 0, 41 }, -- .50 AE
-	buckshot = { 2400, 0, 168 }, -- 12 gauge 00 buckshot
-	nato556 = { 1796, 0.80, 42 }, -- 5.56x45
+	buckshot = { 300, 0, 16.2 }, -- one 12 gauge 00 pellet; a soft vest stops it
+	nato556 = { 1796, 0.80, 39 }, -- 5.56x45
 	r762x39 = { 2070, 0.85, 42 }, -- 7.62x39
 	r308 = { 3799, 0.90, 57 }, -- .308 / 7.62x51
 	cm65 = { 3095, 0.90, 51 }, -- 6.5 Creedmoor
@@ -46,6 +50,11 @@ local BLOW_PER_J = 0.006
 local SHARE: { [string]: number } = {}
 for name, a in AMMO do
 	SHARE[name] = a[2] + (1 - a[2]) * math.min(1, a[1] * BLOW_PER_J / a[3])
+	-- A vest loses less armor than the bullet would cost in health, so the share counts from the bare hit.
+	-- Not for rifles: the game itself already takes health when they hit a vest, see check(). Pellets are counted in pellets().
+	if a[2] < 0.5 and name ~= "buckshot" then
+		SHARE[name] *= SETTINGS.bare_scale
+	end
 end
 
 local GUNS: { [number]: { any } } = {
@@ -91,9 +100,10 @@ local GUNS: { [number]: { any } } = {
 	[0x3DB03763] = { "Shrewsbury SM-69", "r308" },
 	[0x2F824957] = { "Fairview FF-SR", "lapua338" },
 }
+-- Shotguns: vise-caliber sets every pellet to 16.2 base damage (12 gauge, about 300 J a pellet).
 for _, w in { 0xE33BF980, 0x8A47693C, 0x62315124, 0xA4C51AAE, 0x6EE185AC, 0xDD26FA33, 0xF238661C, 0x73C0E6BD,
 	0x3A7F4DE1, 0xF6A49C8C, 0x2E40179C, 0x218CBD7D } do
-	GUNS[w] = { "shotgun", "buckshot" }
+	GUNS[w] = { "shotgun", "buckshot", 16.2 }
 end
 
 local ZERO = string.rep("\0", 16)
@@ -105,10 +115,13 @@ local MIN_LOSS = 0.5 -- smaller armor changes are ignored
 local RAYS = { 3, 6, 9, 12, 16, 21, 28, 38, 50 } -- meters along the crosshair
 local AIM = { "PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT", "PLAYER::GET_PLAYER_TARGET_ENTITY" }
 
-type Person = { armor: number, seen: number, aimed: number, blast: number, blast_t: number, full: number, floored: boolean, paid: number }
+type Person = { hp: number, took: number, took_t: number, armor: number, seen: number, aimed: number, blast: number, blast_t: number, n: number, stage: number, paid: number }
 local watched: { [string]: Person } = {}
 local bare: { [string]: number } = {} -- no vest: when to look again
+local downed: { [string]: { since: number, next: number, logged: boolean } } = {}
+local struck: { [string]: number } = {} -- who already took a full blast, and when
 local count = 0
+local seed = 20261222
 local now, shot_t, next_weapon, step = 0.0, -99.0, 0.0, 0
 local gun: { any }? = nil
 local player: string? = nil
@@ -131,6 +144,11 @@ end
 local function armor_of(h: string): number
 	local ok, a = call("PED::_GET_PED_TOTAL_ARMOUR", "h->f32", h)
 	return if ok and type(a) == "number" and a == a and a > 0 and a < 1e6 then a else 0
+end
+
+local function health_of(h: string): number
+	local ok, hp = call("ENTITY::GET_ENTITY_HEALTH", "h->i32", h)
+	return if ok and type(hp) == "number" then hp else 0
 end
 
 local function forget(h: string)
@@ -161,8 +179,8 @@ local function look_at(h: string, aimed: boolean)
 		bare[h] = now + RECHECK_S
 		return
 	end
-	watched[h] = { armor = a, seen = now, aimed = if aimed then now else -99,
-		blast = 0, blast_t = -99, full = a, floored = false, paid = 0 }
+	watched[h] = { hp = health_of(h), took = 0, took_t = -99, armor = a, seen = now, aimed = if aimed then now else -99,
+		blast = 0, blast_t = -99, n = 0, stage = 0, paid = 0 }
 	count += 1
 	people += 1
 	if people <= 12 then
@@ -206,35 +224,105 @@ local function find()
 	end
 end
 
--- Adds up the pellets of one blast. The vest can only lose what one body part holds, so the blow
--- comes from the blast's energy and not from the armor lost. Returns the health this part takes.
-local function pellets(p: Person, loss: number, before: number): number
-	if now - p.blast_t > 0.25 then
-		p.blast, p.full, p.floored, p.paid = 0, before, false, 0
+-- Adds up the pellets of one blast and returns the health this part takes. The game does not tell how
+-- many pellets hit; the armor they took does, up to a point: a vest part holds 50 at most.
+local function pellets(p: Person, loss: number, damage: number): number
+	if now - p.blast_t > 0.15 then
+		p.blast, p.stage, p.paid = 0, 0, 0
 		p.blast_t = now
 	end
 	p.blast += loss
-	local part = math.min(1, p.blast / math.min(SETTINGS.blast_full, p.full))
-	local due = math.floor(SETTINGS.blast_blow * SETTINGS.strength * part + 0.5) - p.paid
+	-- 40 armor or more = at least two close pellets, and the vest part is nearly empty: take it as all of them
+	local one = damage * SETTINGS.blast_scale
+	local n = if p.blast >= math.min(40, one * 2) then SETTINGS.pellets else math.ceil(p.blast / one - 0.05)
+	p.n = math.clamp(n, 1, SETTINGS.pellets)
+	-- through one pellet: its damage x (penetration + the blow of its stopped energy)
+	local each = damage * SETTINGS.bullet_scale * SHARE.buckshot * SETTINGS.strength
+	local due = math.floor(p.n * each + 0.5) - p.paid
 	p.paid += due
 	return due
 end
 
--- A solid blast: they go down, once per blast.
+-- The script sandbox has no math.random: a small generator, stirred with every frame time.
+local function chance(part: number): boolean
+	seed = (seed * 48271 + 11) % 2147483647
+	return seed / 2147483647 < part
+end
+
+-- A limp fall that lasts between the two times.
+local function fall(h: string, min_ms: number, max_ms: number): boolean
+	local req = buffer.create(128)
+	buffer.writeu32(req, 0, 0x4349E22B)
+	buffer.writei32(req, 4, min_ms)
+	buffer.writei32(req, 8, max_ms)
+	return flag("PED::_REQUEST_RAGDOLL_FOR_PED", "h,buf->b", h, req)
+end
+
+-- The game's own incapacitated state (alive, out of the fight); a limp fall covers the time until it
+-- takes over, and holds them down if the game refuses it.
+local function put_down(h: string): boolean
+	call("PED::SET_PED_CAN_BE_INCAPACITATED", "h,b->", h, true)
+	call("PED::_FORCE_AI_INCAPACITATION", "h->b", h)
+	return fall(h, 10000, 12000)
+end
+
+local function keep_down()
+	for h, d in downed do
+		if now < d.next then
+			continue
+		end
+		if now - d.since > SETTINGS.blast_down_s
+			or not flag("ENTITY::DOES_ENTITY_EXIST", "h->b", h)
+			or flag("PED::IS_PED_DEAD_OR_DYING", "h,b->b", h, true) then
+			downed[h] = nil
+			continue
+		end
+		local out = flag("PED::IS_PED_INCAPACITATED", "h->b", h)
+		if not d.logged then
+			d.logged = true
+			log(if out then "they are incapacitated (the game's own state)"
+				else "the game did not incapacitate them: the mod holds them down")
+		end
+		if out then
+			d.next = now + 2
+		else
+			put_down(h)
+			d.next = now + 8
+		end
+	end
+end
+
+-- One pellet: they stay up. Two or more: knocked down, then they get up. A full blast (broken ribs,
+-- winded): some stay down. After a full blast, the next knockdown always keeps them down; the first
+-- one empties most of the vest, so the second can hardly take 40 armor again.
 local function blast(h: string, p: Person)
-	if p.floored or not SETTINGS.blast_knockdown or p.blast < math.min(SETTINGS.blast_damage, p.full * 0.5)
+	if not SETTINGS.blast_knockdown or p.n < 2 or p.stage == 2 or downed[h] ~= nil
 		or flag("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", h, false, false, false) then
 		return
 	end
-	p.floored = true
-	local req = buffer.create(128)
-	buffer.writeu32(req, 0, 0x4349E22B) -- a limp fall
-	buffer.writei32(req, 4, SETTINGS.blast_down_s[1] * 1000)
-	buffer.writei32(req, 8, SETTINGS.blast_down_s[2] * 1000)
-	local down = flag("PED::_REQUEST_RAGDOLL_FOR_PED", "h,buf->b", h, req)
+	local again = struck[h] ~= nil and now - struck[h] < SETTINGS.blast_down_s
+	local full = p.n >= SETTINGS.pellets
+	if p.stage == 1 and not full then
+		return
+	end
+	local first = p.stage == 0
+	p.stage = if full or again then 2 else 1
+	if full then
+		struck[h] = now
+	end
+	local stay = again or (full and chance(SETTINGS.stay_chance))
+	local down = true
+	if stay then
+		down = put_down(h)
+		downed[h] = { since = now, next = now + 1.5, logged = false }
+	elseif first then
+		down = fall(h, SETTINGS.fall_ms[1], SETTINGS.fall_ms[2])
+	end
 	if hits <= SETTINGS.log_hits then
-		log(string.format("shotgun blast took %.0f from the vest: %s", p.blast,
-			if down then "they go down" else "the game refused the fall"))
+		log(string.format("shotgun blast took %.0f from the vest (%s%s): %s", p.blast,
+			if full then "full" else p.n .. " pellets", if again then ", hit before" else "",
+			if not down then "the game refused the fall" elseif stay then "they go down for good"
+			else "knocked down, they can get up"))
 	end
 end
 
@@ -243,7 +331,16 @@ local function check(h: string, p: Person)
 	local a = armor_of(h)
 	local before = p.armor
 	local loss = before - a
-	p.armor = a
+	local hp = health_of(h)
+	-- what the game itself took: health and armor may not drop in the same frame
+	if now - p.took_t > 0.1 then
+		p.took = 0
+	end
+	if p.hp > hp then
+		p.took += p.hp - hp
+		p.took_t = now
+	end
+	p.armor, p.hp = a, hp
 	if loss < MIN_LOSS or gun == nil or now - shot_t > SHOT_WINDOW_S then
 		return
 	end
@@ -251,33 +348,87 @@ local function check(h: string, p: Person)
 		and not flag("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY", "h,h,b,b->b", h, player, true, true) then
 		return
 	end
-	local ok, hp = call("ENTITY::GET_ENTITY_HEALTH", "h->i32", h)
-	if not ok or type(hp) ~= "number" or hp <= 0 then
+	if hp <= 0 then
 		return
 	end
 	local shotgun = gun[2] == "buckshot"
-	local extra = if shotgun then pellets(p, loss, before)
-		else math.floor(loss * math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, 1) + 0.5)
+	local extra
+	if shotgun then
+		extra = pellets(p, loss, gun[3])
+	elseif AMMO[gun[2]][2] >= 0.5 then
+		-- Rifles: a vest part takes 50 at most and the game lets the rest through. Only add what is
+		-- missing, so a hit on a vest never costs more than one without it.
+		if p.took > 1000 then
+			return -- a headshot, or another mod changed their health
+		end
+		local share = math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, 1)
+		extra = math.max(0, math.floor(share * SETTINGS.body_scale * (p.took + loss) - p.took + 0.5))
+	else
+		extra = math.floor(loss * math.clamp(SHARE[gun[2]] * SETTINGS.strength, 0, SETTINGS.bare_scale) + 0.5)
+	end
 	local left = hp
 	if extra > 0 then
 		left = math.max(0, hp - extra)
+		p.hp = left
 		call("ENTITY::SET_ENTITY_HEALTH", "h,i32,h,b,b->", h, left, player, false, false)
+		if p.took > 0 and left > 0 then
+			-- Euphoria counted this hit already: tell it that this is not another one
+			local hex = string.gsub(h, ".", function(c) return string.format("%02X", string.byte(c)) end)
+			pcall(vise.events.emit, "realistic_guns:vest_damage", { ped = hex, damage = extra })
+		end
 		hits += 1
 		if hits <= SETTINGS.log_hits then
-			log(string.format("%s: vest took %.0f (%.0f left), %d got through, health %d -> %d", gun[1], loss, a,
-				extra, hp, left))
+			log(string.format("%s: vest took %.0f (%.0f left), the game took %d, %d got through, health %d -> %d", gun[1],
+				loss, a, p.took, extra, hp, left))
 		end
 	end
+	p.took = 0
 	if left > 0 and shotgun then
 		blast(h, p)
 	end
 end
+
+-- Everyone within about 50 m, from the game's own list: the native writes the address of a list with the
+-- count at +8, the entry size at +16 and 16-byte handles from +40.
+local next_list = 0.0
+local function find_near()
+	if now < next_list then
+		return
+	end
+	next_list = now + 0.5
+	buffer.fill(buf, 0, 0)
+	if not call("PED::GET_PED_NEARBY_PEDS", "h,buf,i32->", player, buf, -1) then
+		next_list = now + 30
+		return
+	end
+	local at = buffer.readu32(buf, 0) + buffer.readu32(buf, 4) * 4294967296
+	local b = if at > 65536 then vise.memory.read(at, 40 + 32 * 16) else nil
+	if b == nil or buffer.readu32(b, 16) ~= 16 or buffer.readu32(b, 8) > 32 then
+		return
+	end
+	for i = 0, buffer.readu32(b, 8) - 1 do
+		look_at(buffer.readstring(b, 40 + i * 16, 16), false)
+	end
+end
+
+-- Euphoria clears the game's record of who shot someone, so it tells us about each of your hits.
+vise.events.on("realistic_guns:hit", function(m: any)
+	if type(m) ~= "table" or type(m.ped) ~= "string" then
+		return
+	end
+	local h = string.gsub(m.ped, "%x%x", function(x) return string.char(tonumber(x, 16) :: number) end)
+	local p = watched[h]
+	if p ~= nil then
+		p.aimed = now
+	end
+end)
 
 vise.on_tick(function(dt)
 	if not SETTINGS.enabled then
 		return
 	end
 	now += dt
+	seed = (seed * 48271 + math.floor(dt * 1e7)) % 2147483647
 	local ok, ped = call("PLAYER::PLAYER_PED_ID", "->h")
 	if not ok or type(ped) ~= "string" or #ped ~= 16 or ped == ZERO then
 		return
@@ -286,8 +437,11 @@ vise.on_tick(function(dt)
 		player = ped
 		table.clear(watched)
 		table.clear(bare)
+		table.clear(downed)
+		table.clear(struck)
 		count, gun, next_weapon = 0, nil, 0
 	end
+	keep_down()
 	if now >= next_weapon then
 		next_weapon = now + 0.2
 		local okw, w = call("WEAPON::GET_SELECTED_PED_WEAPON", "h->u32", ped)
@@ -319,6 +473,7 @@ vise.on_tick(function(dt)
 	end
 	if gun ~= nil then
 		find()
+		find_near()
 	end
 	if next(bare) ~= nil then
 		for h, t in bare do
@@ -327,4 +482,4 @@ vise.on_tick(function(dt)
 	end
 end)
 
-log(string.format("loaded 0.2.1, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
+log(string.format("loaded 0.4.5, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
