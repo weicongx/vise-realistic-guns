@@ -1,7 +1,7 @@
 # vise-realistic-guns
 
 Five [VISE](https://github.com/letilav0/VISE) mods for GTA VI (game build 1.0.2.1, single player) that work together to make
-guns behave more like their real-life counterparts. Used with VODKA 0.9.0 and VISE 0.9.8.
+guns behave more like their real-life counterparts. Used with VODKA 0.9.1 and VISE 0.9.8.
 
 | Folder | Type | What it does |
 |---|---|---|
@@ -83,11 +83,11 @@ offline runner from VISE's Developer SDK.
 
 ## Status
 
-Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.6, Headshot Lethal 0.4.4.
+Versions: vise-caliber 1.3.2, vise-gunstats 0.5.0, vise-lethal 1.0.0, Armor Pierce 0.4.7, Headshot Lethal 0.4.6.
 
-Used in game together, with the Euphoria patch below, on 2026-12-23. The log confirmed headshots, .308 and 5.56 hits with and
-without vests, and people staying down until they die. Headshot Lethal 0.4.4 only changes a log line and has been run in the
-offline tests, not in game. Belly wounds, the .22 and most handgun chances were not checked one by one in game.
+Used in game together, with the Euphoria patch below, on 2026-12-23, last on VODKA 0.9.1. The log confirmed headshots
+(helmets included), .308, 5.56 and 7.62x39 hits with and without vests, and people staying down until they die. Headshot
+Lethal 0.4.6 only removes a log line from the 0.4.5 used in that test. Belly wounds, the .22 and most handgun chances were not checked one by one in game.
 
 ## Credits and license
 

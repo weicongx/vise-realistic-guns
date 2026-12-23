@@ -1,4 +1,4 @@
--- Armor Pierce 0.4.6: your bullets still wear a vest down, but part of what the vest takes also
+-- Armor Pierce 0.4.7: your bullets still wear a vest down, but part of what the vest takes also
 -- reaches the person: the part of the bullet that goes through, plus the blow of the energy the
 -- vest stops. A shotgun blast also knocks them down, sometimes for good. A VISE Luau script for GTA VI 1.0.2.1.
 --
@@ -18,7 +18,7 @@ local SETTINGS = {
 	bare_scale = 1.6, -- a hit without a vest, per point of armor the same hit costs (for rounds a vest mostly stops)
 	blast_scale = 1.25, -- vest damage of one close pellet per point of its damage (half of your_bullets 2.5)
 	blast_down_s = 300, -- how long the mod keeps them down, seconds
-	log_hits = 60, -- armor hits written to vise.log each session
+	log_hits = 150, -- armor hits written to vise.log each session
 }
 
 -- Muzzle energy in joules, how much of the bullet goes through a soft vest (0 = stopped, 1 = as if
@@ -115,7 +115,7 @@ local MIN_LOSS = 0.5 -- smaller armor changes are ignored
 local RAYS = { 3, 6, 9, 12, 16, 21, 28, 38, 50 } -- meters along the crosshair
 local AIM = { "PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT", "PLAYER::GET_PLAYER_TARGET_ENTITY" }
 
-type Person = { hp: number, took: number, took_t: number, armor: number, seen: number, aimed: number, blast: number, blast_t: number, n: number, stage: number, paid: number }
+type Person = { hp: number, took: number, took_t: number, armor: number, seen: number, aimed: number, blast: number, blast_t: number, n: number, stage: number, paid: number, bone: number }
 local watched: { [string]: Person } = {}
 local bare: { [string]: number } = {} -- no vest: when to look again
 local downed: { [string]: { since: number, next: number, logged: boolean } } = {}
@@ -151,6 +151,22 @@ local function health_of(h: string): number
 	return if ok and type(hp) == "number" then hp else 0
 end
 
+-- For the log: which vest parts are left, what the bullet hit, and who it is.
+local function where(h: string, p: Person): string
+	local parts = {}
+	for zone = 0, 5 do
+		local ok, v = call("PED::_GET_PED_ARMOUR_ON_BODY_PART", "h,i32->f32", h, zone)
+		table.insert(parts, if ok and type(v) == "number" then string.format("%.0f", v) else "?")
+	end
+	buffer.fill(buf, 0, 0)
+	local bone = if flag("PED::GET_PED_LAST_DAMAGE_BONE", "h,buf->b", h, buf) then buffer.readu32(buf, 0) else 0
+	if bone == 0 then
+		bone = p.bone -- Euphoria may have cleared the game's record
+	end
+	local ok, model = call("ENTITY::GET_ENTITY_MODEL", "h->u64", h)
+	return string.format("parts left %s, bone 0x%08X, model %s", table.concat(parts, " "), bone, if ok then tostring(model) else "?")
+end
+
 local function forget(h: string)
 	if watched[h] then
 		watched[h] = nil
@@ -180,7 +196,7 @@ local function look_at(h: string, aimed: boolean)
 		return
 	end
 	watched[h] = { hp = health_of(h), took = 0, took_t = -99, armor = a, seen = now, aimed = if aimed then now else -99,
-		blast = 0, blast_t = -99, n = 0, stage = 0, paid = 0 }
+		blast = 0, blast_t = -99, n = 0, stage = 0, paid = 0, bone = 0 }
 	count += 1
 	people += 1
 	if people <= 12 then
@@ -378,8 +394,8 @@ local function check(h: string, p: Person)
 		end
 		hits += 1
 		if hits <= SETTINGS.log_hits then
-			log(string.format("%s: vest took %.0f (%.0f left), the game took %d, %d got through, health %d -> %d", gun[1],
-				loss, a, p.took, extra, hp, left))
+			log(string.format("%s: vest took %.0f (%.0f left), the game took %d, %d got through, health %d -> %d (%s)", gun[1],
+				loss, a, p.took, extra, hp, left, where(h, p)))
 		end
 	end
 	p.took = 0
@@ -420,6 +436,7 @@ vise.events.on("realistic_guns:hit", function(m: any)
 	local p = watched[h]
 	if p ~= nil then
 		p.aimed = now
+		p.bone = if type(m.bone) == "number" then m.bone else 0
 	end
 end)
 
@@ -461,6 +478,16 @@ vise.on_tick(function(dt)
 		if now - p.seen > KEEP_S or not flag("ENTITY::DOES_ENTITY_EXIST", "h->b", h)
 			or flag("PED::IS_PED_DEAD_OR_DYING", "h,b->b", h, true) then
 			table.insert(gone, h)
+			-- killed by the same hit, a helmet hit for example: check() never sees it
+			if gun ~= nil and now - shot_t <= SHOT_WINDOW_S and flag("ENTITY::DOES_ENTITY_EXIST", "h->b", h) then
+				local loss = p.armor - armor_of(h)
+				if loss >= MIN_LOSS then
+					hits += 1
+					if hits <= SETTINGS.log_hits then
+						log(string.format("%s: killed at once, vest lost %.0f (%s)", gun[1], loss, where(h, p)))
+					end
+				end
+			end
 		else
 			check(h, p)
 			if p.armor < MIN_LOSS then
@@ -482,4 +509,4 @@ vise.on_tick(function(dt)
 	end
 end)
 
-log(string.format("loaded 0.4.6, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))
+log(string.format("loaded 0.4.7, %s, strength %.2f", if SETTINGS.enabled then "on" else "off", SETTINGS.strength))

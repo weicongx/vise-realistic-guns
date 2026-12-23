@@ -1,4 +1,4 @@
--- Headshot Lethal 0.4.4: your gunshots to the head always kill, and so does one chest hit from a
+-- Headshot Lethal 0.4.6: your gunshots to the head always kill, and so does one chest hit from a
 -- full-power rifle (.308 and up). Other chest hits can be fatal too, by caliber. A VISE Luau script for GTA VI 1.0.2.1.
 --
 -- Other mods can give people hidden health, enough to survive the game's own headshot damage. This
@@ -447,13 +447,6 @@ vise.on_tick(function(dt)
 		if now - p.seen > KEEP_S or not flag("ENTITY::DOES_ENTITY_EXIST", "h->b", h)
 			or flag("PED::IS_PED_DEAD_OR_DYING", "h,b->b", h, true) then
 			table.insert(gone, h)
-			if doomed[h] == nil and flag("PED::IS_PED_DEAD_OR_DYING", "h,b->b", h, true) then
-				local oks, by = call("PED::GET_PED_SOURCE_OF_DEATH", "h->h", h)
-				if oks and by ~= player then
-					log(string.format("someone died and not from your shot (last health %d, %s)", p.hp,
-						if by == ZERO or type(by) ~= "string" then "no one did it" elseif by == h then "by themselves" else "killed by someone or something else"))
-				end
-			end
 		else
 			check(h, p)
 		end
@@ -476,4 +469,4 @@ for _, w in GUN_LIST do
 		vise.log(string.format("headshot: no caliber for gun 0x%08X", w))
 	end
 end
-vise.log("headshot: loaded 0.4.4, " .. (if SETTINGS.enabled then "on" else "off") .. ", " .. #GUN_LIST .. " guns")
+vise.log("headshot: loaded 0.4.6, " .. (if SETTINGS.enabled then "on" else "off") .. ", " .. #GUN_LIST .. " guns")

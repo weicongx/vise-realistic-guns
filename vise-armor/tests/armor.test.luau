@@ -252,3 +252,17 @@ T.test("Euphoria is told about extra damage only when it already counted the hit
 	T.equal(#got, 1)
 	vise.events.off(token)
 end)
+-- log only: a hit that kills at once is logged with the part, bone and model
+T.test("killed at once: logged, no damage added", function()
+	local MODEL = "ENTITY::GET_ENTITY_MODEL"
+	setup(0x298D4E30, 83)
+	T.equal(#T.calls(MODEL, "h"), 0)
+	T.fake("PED::IS_PED_SHOOTING", "b", true)
+	T.wait(60)
+	T.fake("PED::IS_PED_SHOOTING", "b", false)
+	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", 50)
+	T.fake("PED::IS_PED_DEAD_OR_DYING", "b", true)
+	T.wait(100)
+	T.equal(#T.calls(MODEL, "h"), 1)
+	T.equal(#T.calls(HP, SIG), 0)
+end)
