@@ -64,7 +64,7 @@ starting 10%, the other chances and all times are estimates.
 - An arm or leg hit costs 60% of a body hit. It can open an artery: 15% for a thigh, less further down and for the arms. That kills
   in 40 to 120 s.
 - A shotgun pellet that no vest stops costs about 40 health (24 in an arm or leg), so about four to the body kill.
-  When a vest catches only part of a blast, the pellets that miss it still cost this much (0.5.2, not tried in game yet).
+  When a vest catches only part of a blast, the pellets that miss it still cost this much.
 - Survivors limp and can't sprint. Someone fighting you backs off for 6 to 12 s (65% per hit; always, and twice as long, below 40%
   health), then fights again.
 
