@@ -61,6 +61,7 @@ local FRONT, LOWER = 0xEBAC0423, 0x12908A23 -- what the game names when a vest i
 rate(".308 on a vest always kills", 1, { gun = 0xD20C3144, from = 150, to = 79, armor = 83, extra = 20, bone = FRONT }, 60)
 rate("5.56 on a vest", 0.75, { gun = NATO, from = 150, to = 126, armor = 83, extra = 27, bone = FRONT })
 rate(".308 low on a vest", 0.5, { gun = 0xD20C3144, from = 150, to = 79, armor = 83, extra = 20, bone = LOWER })
-rate("unknown part, no vest", 0, { gun = 0xD20C3144, from = 150, to = 79, bone = FRONT }, 60)
+rate("unknown part, no vest", 0, { gun = 0xD20C3144, from = 150, to = 79, bone = 0x11111111 }, 60)
+rate("vest part that is used up: a chest hit", 1, { gun = 0xD20C3144, from = 150, to = 79, bone = FRONT }, 60)
 rate(".45 on a vest", 0, { gun = P45, from = 150, to = 139, armor = 83, extra = 6, bone = FRONT }, 60)
 rate("5.7 mm on a vest", 0.2, { gun = 0x78F78BAD, from = 150, to = 106, armor = 83, bone = FRONT })

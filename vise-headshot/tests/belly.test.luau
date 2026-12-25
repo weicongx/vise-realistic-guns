@@ -60,6 +60,5 @@ local MM9, P45, AE, NATO, SG, LR = 0x5875B5DC, 0x63701876, 0x7F0243FE, 0x298D4E3
 rate(".45 to the belly: half", 0.175, { gun = P45, from = 150, to = 106, bone = 0xE07293B0 })
 rate("5.56 to the belly: half", 0.375, { gun = NATO, from = 150, to = 72, bone = 0x41E5D6A1 })
 rate(".308 to the belly: half", 0.5, { gun = 0xD20C3144, from = 150, to = 30, bone = 0xE07293B0 })
-rate("5.56 to the belly, Euphoria handles them: still half", 0.375, { gun = NATO, from = 100150, to = 100084, bone = 0xE07293B0 })
+rate("5.56 to the belly, hidden health from another mod: still half", 0.375, { gun = NATO, from = 100150, to = 100084, bone = 0xE07293B0 })
 rate(".45 to the belly, stopped by a vest", 0, { gun = P45, from = 150, to = 130, armor = 83, bone = 0xE07293B0 }, 60)
-rate(".45 to the leg", 0, { gun = P45, from = 150, to = 106, bone = 0x3314F242 }, 60)

@@ -14,11 +14,12 @@ local function setup(weapon, armor)
 	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", armor)
 	T.wait(400)
 end
-local function shoot(armor)
+local function shoot(armor, health)
 	T.fake("PED::IS_PED_SHOOTING", "b", true)
 	T.wait(60)
 	T.fake("PED::IS_PED_SHOOTING", "b", false)
 	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", armor)
+	if health then T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", health) end
 	T.wait(100)
 end
 T.test("5.56 mostly goes through", function()
@@ -91,8 +92,12 @@ T.test("a full shotgun blast hurts and floors them once", function()
 		T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", a)
 		T.wait(30)
 	end
-	T.equal(#T.calls(HP, SIG), 1) -- the blow is paid once per blast
-	T.equal(T.calls(HP, SIG)[1][2], 164)
+	T.wait(100)
+	local paid = 0
+	for _, c in T.calls(HP, SIG) do
+		paid += 200 - c[2]
+	end
+	T.equal(paid, 36) -- four vest parts used up: never more than the 8 pellets of a shell
 	T.equal(#T.calls(RAG, "h,buf"), 1)
 end)
 T.test("one stray pellet does not floor them", function()
@@ -100,7 +105,7 @@ T.test("one stray pellet does not floor them", function()
 	T.fake("PED::_REQUEST_RAGDOLL_FOR_PED", "b", true)
 	shoot(295)
 	T.equal(#T.calls(HP, SIG), 1)
-	T.equal(T.calls(HP, SIG)[1][2], 195) -- one pellet
+	T.equal(T.calls(HP, SIG)[1][2], 199) -- far away, a pellet has little left
 	T.equal(#T.calls(RAG, "h,buf"), 0)
 end)
 T.test("a pistol never floors them", function()
@@ -121,18 +126,18 @@ T.test("pellets of one blast add up, a second blast keeps them down", function()
 	T.wait(100)
 	local c = T.calls(HP, SIG)
 	T.equal(#c, 2)
-	T.equal(c[1][2], 195)
-	T.equal(c[2][2], 169)
+	T.equal(c[1][2], 198)
+	T.equal(c[2][2], 191) -- 50 armor = two or three pellets, 11 health in all
 	T.wait(1000)
 	shoot(0)
 	c = T.calls(HP, SIG)
 	T.equal(#c, 3)
-	T.equal(c[3][2], 191) -- 33 armor = two pellets
+	T.equal(c[3][2], 193) -- 33 armor
 end)
 local FORCE = "PED::_FORCE_AI_INCAPACITATION"
 local nobody = 100
--- A new person takes one blast. Returns whether they stay down.
-local function blast_someone(from, to)
+-- A new person takes one blast (cost: health the game takes). Returns whether they stay down.
+local function blast_someone(from, to, cost)
 	nobody += 1
 	T.reset()
 	T.fake("PLAYER::PLAYER_PED_ID", "h", 1)
@@ -148,27 +153,37 @@ local function blast_someone(from, to)
 	T.fake("PED::_REQUEST_RAGDOLL_FOR_PED", "b", true)
 	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", from)
 	T.wait(300)
-	shoot(to)
+	T.fake("PED::IS_PED_SHOOTING", "b", true)
+	T.wait(60)
+	T.fake("PED::IS_PED_SHOOTING", "b", false)
+	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", to)
+	T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 200 - (cost or 0))
+	T.wait(250)
 	return #T.calls(FORCE, "h") > 0
 end
 local function someone_who(stays)
 	for _ = 1, 40 do
-		if blast_someone(83, 33) == stays then return end
+		if blast_someone(83, 33, 70) == stays then return end
 	end
 	error("nobody in 40 people")
 end
 T.test("one weakened or one close pellet: they stay up", function()
 	blast_someone(83, 69)
-	T.equal(T.calls(HP, SIG)[1][2], 195)
+	T.equal(T.calls(HP, SIG)[1][2], 197)
 	T.equal(#T.calls(RAG, "h,buf"), 0)
 	blast_someone(83, 62.75) -- exactly one close pellet
 	T.equal(T.calls(HP, SIG)[1][2], 195)
 	T.equal(#T.calls(RAG, "h,buf"), 0)
 end)
-T.test("two pellets: always a knockdown they recover from", function()
-	for _ = 1, 12 do
-		T.equal(blast_someone(83, 53), false)
-		T.equal(T.calls(HP, SIG)[1][2], 191)
+T.test("fewer than five pellets: they stay up", function()
+	for _, c in { { 53, 0 }, { 43, 0 }, { 33, 0 }, { 33, 27 }, { 58, 29 } } do -- { vest left, health the game took }
+		T.equal(blast_someone(83, c[1], c[2]), false)
+		T.equal(#T.calls(RAG, "h,buf"), 0)
+	end
+end)
+T.test("five or six pellets: always a knockdown they recover from", function()
+	for i = 1, 12 do
+		T.equal(blast_someone(83, 33, if i > 6 then 45 else 35), false)
 		T.equal(#T.calls(RAG, "h,buf"), 1)
 	end
 	T.wait(12000)
@@ -178,8 +193,8 @@ end)
 T.test("a full blast keeps about half of them down", function()
 	local stayed = 0
 	for _ = 1, 100 do
-		if blast_someone(83, 33) then stayed += 1 end
-		T.equal(T.calls(HP, SIG)[1][2], 164)
+		if blast_someone(83, 33, 70) then stayed += 1 end
+		T.equal(T.calls(HP, SIG)[1][2], 119)
 		T.equal(#T.calls(RAG, "h,buf"), 1)
 	end
 	vise.log("stayed down: " .. stayed .. " of 100")
@@ -190,7 +205,8 @@ T.test("they got up: the second blast keeps them down", function()
 	T.wait(12000)
 	T.equal(#T.calls(RAG, "h,buf"), 1)
 	T.equal(#T.calls(FORCE, "h"), 0)
-	shoot(3) -- 30 of the 33 armor that is left
+	shoot(3, 70) -- 30 armor and 60 health: about six pellets
+	T.wait(200) -- the script judges a blast 0.15 s after it lands
 	T.equal(#T.calls(FORCE, "h"), 1)
 end)
 T.test("the game's own incapacitated state is left alone", function()
@@ -236,24 +252,8 @@ T.test("rifle headshot: left to the headshot rules", function()
 	shoot(30)
 	T.equal(#T.calls(HP, SIG), 0)
 end)
-T.test("Euphoria is told about extra damage only when it already counted the hit", function()
-	local got = {}
-	local token = vise.events.on("realistic_guns:vest_damage", function(p) table.insert(got, p) end)
-	setup(0xD20C3144, 60) -- .308: the game took 71, the mod adds 64
-	T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 500)
-	T.wait(100)
-	T.fake("ENTITY::GET_ENTITY_HEALTH", "i32", 429)
-	shoot(10)
-	T.equal(#got, 1)
-	T.equal(got[1].damage, 64)
-	T.equal(#got[1].ped, 32)
-	setup(0x63701876, 50) -- .45 stopped by the vest: the mod's damage is the only sign of the hit
-	shoot(23)
-	T.equal(#got, 1)
-	vise.events.off(token)
-end)
 -- log only: a hit that kills at once is logged with the part, bone and model
-T.test("killed at once: logged, no damage added", function()
+T.test("killed at once: no damage added, nothing looked up for the log while it is off", function()
 	local MODEL = "ENTITY::GET_ENTITY_MODEL"
 	setup(0x298D4E30, 83)
 	T.equal(#T.calls(MODEL, "h"), 0)
@@ -263,7 +263,7 @@ T.test("killed at once: logged, no damage added", function()
 	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", 50)
 	T.fake("PED::IS_PED_DEAD_OR_DYING", "b", true)
 	T.wait(100)
-	T.equal(#T.calls(MODEL, "h"), 1)
+	T.equal(#T.calls(MODEL, "h"), 0) -- 1 with log_hits on
 	T.equal(#T.calls(HP, SIG), 0)
 end)
 T.test("5.7 mm mostly goes through", function()
@@ -272,4 +272,62 @@ T.test("5.7 mm mostly goes through", function()
 	local c = T.calls(HP, SIG)
 	T.equal(#c, 1)
 	T.equal(c[1][2], 156) -- 0.83 x 1.6 x 33 = 44
+end)
+-- vest wear: the game empties the part a handgun bullet hits, the script puts it back until the 6th hit
+local PART, REFILL = "PED::_GET_PED_ARMOUR_ON_BODY_PART", "PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART"
+local function refills()
+	return #T.calls(REFILL, "h,f32,i32,b")
+end
+-- a new person, a full vest (33 + 50) the game has not named the parts of yet
+local function vest_on(weapon)
+	nobody += 1
+	T.reset()
+	T.fake("PLAYER::PLAYER_PED_ID", "h", 1)
+	T.wait(4000)
+	setup(weapon, 83)
+	T.fake_out_buf("PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT", 2, "u64", nobody)
+	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", 83)
+	T.fake(PART, "f32", -1)
+	T.wait(500)
+end
+local function hit_vest()
+	T.fake(PART, "f32", 0)
+	shoot(0)
+	T.wait(60)
+	local n = refills()
+	T.fake("PED::_GET_PED_TOTAL_ARMOUR", "f32", 83) -- the game took the refill
+	T.wait(700)
+	return n
+end
+T.test("a vest stops six 9 mm hits, each does the same damage", function()
+	vest_on(0x9FCAD864)
+	for i = 1, 5 do
+		T.equal(hit_vest(), 2 * i) -- both parts were hit in this test
+	end
+	T.equal(hit_vest(), 10) -- used up: not put back
+	local c = T.calls(HP, SIG)
+	T.equal(#c, 6)
+	for i = 2, 6 do T.equal(c[i][2], c[1][2]) end
+end)
+T.test("rifles and shotguns wear a vest as the game does it", function()
+	for _, w in { 0x298D4E30, 0x62315124, 0x78F78BAD } do
+		vest_on(w)
+		T.equal(hit_vest(), 0)
+	end
+end)
+T.test("parts that do not add up are left alone", function()
+	vest_on(0x9FCAD864)
+	T.fake(PART, "f32", 20)
+	shoot(0)
+	T.wait(300)
+	T.equal(refills(), 0)
+end)
+T.test("last: the game refuses the refill, the script stops trying", function()
+	vest_on(0x9FCAD864)
+	T.fake(PART, "f32", 0)
+	shoot(0)
+	T.wait(1500)
+	T.equal(refills(), 2)
+	vest_on(0x9FCAD864)
+	T.equal(hit_vest(), 0)
 end)

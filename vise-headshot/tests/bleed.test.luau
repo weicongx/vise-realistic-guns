@@ -1,3 +1,4 @@
+-- First half of the bleeding tests; bleed_more.test.luau has the rest. One file would not finish in the runner's 3600 s.
 local T = require("vise_test")
 local HP, SIG = "ENTITY::SET_ENTITY_HEALTH", "h,i32,h,b,b"
 local AIM, ARMOR, HEALTH = "PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT", "PED::_GET_PED_TOTAL_ARMOUR", "ENTITY::GET_ENTITY_HEALTH"
@@ -20,8 +21,7 @@ local function share(o, n)
 	local seen, dead = {}, 0
 	local function count() -- the simulator keeps only the last 64 calls
 		for _, c in T.calls(HP, SIG) do
-			T.equal(c[2], 0)
-			if not seen[c[1]] then
+			if c[2] == 0 and not seen[c[1]] then -- limb hits also give health back
 				seen[c[1]] = true
 				dead += 1
 			end
@@ -43,7 +43,7 @@ local function share(o, n)
 		T.wait(160)
 		count()
 	end
-	for _ = 1, 92 do
+	for _ = 1, 125 do
 		T.wait(1000)
 		count()
 	end
@@ -63,11 +63,6 @@ rate(".45 to the chest", 0.35, { gun = P45, from = 150, to = 106 })
 rate(".50 AE to the chest", 0.50, { gun = AE, from = 150, to = 68 })
 rate("5.56 to the chest", 0.75, { gun = NATO, from = 150, to = 72 })
 rate("5.56 through a vest, with the vest mod's share: one roll", 0.75, { gun = NATO, from = 150, to = 103, armor = 83, extra = 25 })
-rate("12 gauge, 3 pellets", 0.49, { gun = SG, from = 150, to = 54 })
-rate("9 mm on someone Euphoria handles: only the rest", 0.11, { gun = MM9, from = 100150, to = 100116 })
-rate(".22 on someone Euphoria handles: nothing extra", 0, { gun = LR, from = 100150, to = 100132 }, 60)
-rate(".45 stopped by a vest", 0, { gun = P45, from = 150, to = 130, armor = 83 }, 60)
-rate(".45 stopped by a vest, health falls late", 0, { gun = P45, from = 150, to = 130, armor = 83, late = true }, 60)
-rate(".45 graze", 0, { gun = P45, from = 150, to = 141 }, 60)
-rate("story person", 0, { gun = NATO, from = 150, to = 72, mission = true }, 60)
-rate(".308 to the chest still always kills", 1, { gun = 0xD20C3144, from = 150, to = 79, armor = 83, extra = 20 }, 60)
+rate("9 mm where the vest is used up: a chest hit", 0.20, { gun = MM9, from = 150, to = 97, bone = 0xA7DFAB62 })
+rate("12 gauge, 3 pellets", 0.49, { gun = SG, from = 150, to = 110 })
+rate("12 gauge, 1 pellet", 0.20, { gun = SG, from = 150, to = 137 })

@@ -1,5 +1,5 @@
-// vise-gunstats 0.5.0: changes the spread (and its alt3 twin) and the aim error of the guns the ini names, in their
-// loaded weapon data, the pellet spread of the shotguns it names, and the burst of the two guns that have one.
+// vise-gunstats 0.6.0: changes the spread (and its alt3 twin) and the aim error of the guns the ini names, in their
+// loaded weapon data, the pellet spread of the shotguns it names, the burst of the two guns that have one, and the shotguns' damage over distance.
 // The aim error sets the resting reticle size.
 //
 // Reads the game's weapon list, checks all 40 guns against their stock values, then writes three floats per gun that
@@ -189,7 +189,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
             return VISE_ERR_ALREADY_REGISTERED;
         if (!api.has_capability("script_tick"))
             return VISE_ERR_NOT_SUPPORTED;
-        if (const auto status = vise::fill_info(info, "vise-gunstats", "0.5.0", "VISE"); status != VISE_OK)
+        if (const auto status = vise::fill_info(info, "vise-gunstats", "0.6.0", "VISE"); status != VISE_OK)
             return status;
         std::string text;
         const bool ini = read_ini(text);

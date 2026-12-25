@@ -767,6 +767,68 @@ static void rollback_tests()
     }
 }
 
+// Damage over distance: only shotguns whose data looks as expected, only upwards, stock put back at the end.
+static void put_range(FakeMem& m, std::size_t i, const Range& r)
+{
+    for (std::size_t k = 0; k < r.size(); ++k)
+        m.put(data_at(i) + kRange + 4 * k, r[k]);
+}
+static void falloff_tests()
+{
+    const Range stock{30.0f, 30.0f, 1.0f, -1.0f, 80.0f, 0.375f, 0.375f, 80.0f};
+    const auto end = [](const FakeMem& m, std::size_t i) { return m.get<float>(data_at(i) + kEndFactor); };
+    const auto end2 = [](const FakeMem& m, std::size_t i) { return m.get<float>(data_at(i) + kEndFactor2); };
+    const Config c = parse_ini("[pellet_falloff]\nloss_per_m = 0.0075\n");
+    CHECK(c.falloff && *c.falloff == 0.0075f && c.bad_lines == 0);
+    CHECK(*parse_ini("[pellet_falloff]\nloss_per_m = 5\n").falloff == kMaxFalloff);
+    CHECK(parse_ini("[pellet_falloff]\nloss_per_m = x\n").bad_lines == 1);
+    CHECK(!parse_ini("[pellet_falloff]\nKozlov KVGA-12 = 0.0075\n").falloff);
+    CHECK(std::fabs(end_factor(0.0075f, 80.0f) - 0.5488f) < 0.001f);
+    {
+        FakeMem m;
+        build_game(m);
+        for (std::size_t i = 0; i < kGuns.size(); ++i)
+            put_range(m, i, stock);
+        put_range(m, kMoreland, {30.0f, 30.0f, 1.0f, -1.0f, 80.0f, 0.9f, 0.9f, 80.0f}); // already better
+        put_range(m, kKvga, {8.0f, 8.0f, 1.0f, -1.0f, 40.0f, 0.1f, 0.1f, 40.0f});
+        Engine<FakeMem> e(m, kBase, c);
+        e.check();
+        CHECK(!e.stopped() && e.falloff_writes() == 6 && e.writes() == 0 && m.write_calls == 12);
+        CHECK(std::fabs(end(m, kKvga) - 0.7408f) < 0.001f && end(m, kKvga) == end2(m, kKvga));
+        CHECK(end(m, kMoreland) == 0.9f && all_untouched(m) && pellets_stock(m));
+        for (std::size_t i = 0; i < kGuns.size(); ++i)
+            CHECK(kGuns[i].batch > 0.0f || end(m, i) == 0.375f);
+        CHECK(m.logged("Kozlov KVGA-12 damage range 8.0 to 40.0 m, left at the end 0.100 -> 0.741, read back 0.741"));
+        CHECK(m.get<float>(data_at(kKvga) + kRange) == 8.0f && m.get<float>(data_at(kKvga) + kRange + 16) == 40.0f);
+        const std::size_t lines = m.logs.size();
+        e.check();
+        CHECK(m.logs.size() == lines && e.falloff_writes() == 6);
+        put_range(m, kKvga, {8.0f, 8.0f, 1.0f, -1.0f, 40.0f, 0.1f, 0.1f, 40.0f}); // a reload
+        e.check();
+        CHECK(e.falloff_writes() == 7 && m.logged("the game had reloaded it"));
+        e.restore();
+        CHECK(end(m, kKvga) == 0.1f && end2(m, kKvga) == 0.1f);
+        for (std::size_t i = 0; i < kGuns.size(); ++i)
+            CHECK(i == kKvga || i == kMoreland || end(m, i) == 0.375f);
+    }
+    // Not loaded yet: silent wait. Strange data: that gun is left alone, the others still change.
+    {
+        FakeMem m;
+        build_game(m);
+        for (std::size_t i = 0; i < kGuns.size(); ++i)
+            put_range(m, i, i == kKvga ? Range{} : stock);
+        put_range(m, kMoreland, {30.0f, 12.0f, 1.0f, -1.0f, 80.0f, 0.375f, 0.375f, 80.0f});
+        Engine<FakeMem> e(m, kBase, c);
+        e.check();
+        e.check();
+        CHECK(!e.stopped() && e.falloff_writes() == 5 && end(m, kKvga) == 0.0f && end(m, kMoreland) == 0.375f);
+        CHECK(count_logs(m, "Moreland 850 damage range is not what was expected") == 1);
+        put_range(m, kKvga, stock);
+        e.check();
+        CHECK(e.falloff_writes() == 6);
+    }
+}
+
 // The pellet spread path: its own checks, its own stop flag, never in the way of the accuracy path.
 static void pellet_tests()
 {
@@ -1813,6 +1875,7 @@ int main(int argc, char** argv)
     engine_tests();
     rollback_tests();
     pellet_tests();
+    falloff_tests();
     burst_tests();
     cap_tests();
     std::printf("%d checks, %d failed\n", checks, failures);

@@ -50,6 +50,10 @@ inline constexpr std::uint32_t kSpecInfo = 0x28; // -> CWeaponInfo
 inline constexpr std::uint32_t kInfoData = 0x10, kInfoAccuracy = 0x68, kInfoAccuracy2 = 0x70;
 inline constexpr std::uint32_t kDataAccuracyHash = 0x90;
 inline constexpr std::uint32_t kBatchSpread = 0x130; // float in the data at info+0x10: shotgun pellet spread, else 0
+// Damage over distance in the same data: start (twice), 1, -1, end, factor at the end (twice), end again.
+// No known names. Read from the dump of 45 guns: 30 m to 80 m at 0.375 for four shotguns, rifles 80 to 250 at 0.18.
+inline constexpr std::uint32_t kRange = 0x194;
+inline constexpr std::uint32_t kEndFactor = 0x1A8, kEndFactor2 = 0x1AC;
 inline constexpr std::uint32_t kBurstCount = 0x40;   // uint32 in the same data: rounds per burst, 0 = no burst mode
 inline constexpr std::uint32_t kBurstPause = 0x44;   // float in the same data: seconds between bursts
 inline constexpr std::uint32_t kAccuracySize = 0x90;
@@ -145,6 +149,7 @@ inline constexpr float scaled_alt3(std::size_t gun, float spread)
 inline constexpr float kMinSpread = 0.1f, kMaxSpread = 10.0f;
 inline constexpr float kMinAim = 0.01f, kMaxAim = 1.0f;
 inline constexpr float kMinBatch = 0.005f, kMaxBatch = 0.2f;
+inline constexpr float kMinFalloff = 0.001f, kMaxFalloff = 0.1f;
 inline constexpr int kBurstMin = 2, kBurstMax = 30; // 0 would silence the gun after 3 shots, 1 every other shot
 // Per gun, per path: kMaxWrites counts rewrites in a row. Our values seen in place on kHeldChecks checks in a row
 // reset it, so a save reload (stock again, written again) never adds up; only a game that fights us does.
@@ -162,6 +167,7 @@ struct Config {
     std::array<std::optional<float>, kGuns.size()> spread{};
     std::array<std::optional<float>, kGuns.size()> aim{};
     std::array<std::optional<float>, kGuns.size()> batch{}; // pellet spread, shotguns only
+    std::optional<float> falloff{}; // damage a pellet loses per meter (all shotguns), no value = stock
     std::array<std::optional<int>, kGuns.size()> burst{};   // rounds per burst, guns with a stock burst only
     int bad_lines = 0;
 };
@@ -209,7 +215,7 @@ inline bool parse_burst(std::string_view value, std::optional<int>& out)
 
 inline Config parse_ini(std::string_view text)
 {
-    enum class Section { Spread, Aim, Pellet, Burst, Unknown };
+    enum class Section { Spread, Aim, Pellet, Burst, Unknown, Falloff };
     Config c;
     Section section = Section::Spread; // a gun line before any section counts as [spread]: old ini files keep working
     if (text.substr(0, 3) == "\xEF\xBB\xBF")
@@ -231,6 +237,8 @@ inline Config parse_ini(std::string_view text)
                 section = Section::Aim;
             else if (name == "pellet_spread")
                 section = Section::Pellet;
+            else if (name == "pellet_falloff")
+                section = Section::Falloff;
             else if (name == "burst")
                 section = Section::Burst;
             if (close == std::string_view::npos)
@@ -252,6 +260,11 @@ inline Config parse_ini(std::string_view text)
         }
         if (key == "allow_shared" && flag) {
             c.allow_shared = value == "1";
+            continue;
+        }
+        if (section == Section::Falloff) {
+            if (key != "loss_per_m" || !parse_value(value, kMinFalloff, kMaxFalloff, c.falloff))
+                ++c.bad_lines;
             continue;
         }
         std::size_t gun = kGuns.size();
@@ -281,6 +294,23 @@ inline Config parse_ini(std::string_view text)
     }
     return c;
 }
+
+// The eight floats at kRange.
+using Range = std::array<float, 8>;
+
+// Only a block that looks like every gun in the dump is ever changed.
+inline bool range_ok(const Range& r)
+{
+    for (const float x : r)
+        if (!std::isfinite(x))
+            return false;
+    return same(r[0], r[1]) && same(r[2], 1.0f) && same(r[3], -1.0f) && same(r[4], r[7]) && same(r[5], r[6]) &&
+           r[0] >= 0.0f && r[4] > r[0] && r[4] >= 10.0f && r[4] <= 500.0f && r[5] > 0.0f && r[5] <= 1.0f;
+}
+
+// What is left of a pellet's damage at the end distance. Damage follows speed in these mods, and a pellet's
+// speed falls by about the same share every meter.
+inline float end_factor(float loss_per_m, float end) { return std::exp(-loss_per_m * end); }
 
 // What one gun's three floats should be: spread, alt3, aimError (the order of kTuned).
 using Triple = std::array<float, 3>;
@@ -409,6 +439,13 @@ public:
         return n;
     }
     bool bursts_stopped() const { return bstopped_; }
+    int falloff_writes() const
+    {
+        int n = 0;
+        for (const int w : fwrites_)
+            n += w;
+        return n;
+    }
 
     // Call at a slow interval. Finds the guns, checks them, writes the guns the ini asks for if needed.
     void check()
@@ -440,7 +477,7 @@ public:
                 log_gun(i, b[i]);
         }
         const bool accuracy = target_count(cfg_) > 0;
-        if (!accuracy && batch_target_count(cfg_) == 0 && burst_target_count(cfg_) == 0) {
+        if (!accuracy && batch_target_count(cfg_) == 0 && burst_target_count(cfg_) == 0 && !cfg_.falloff) {
             stopped_ = true;
             return say(false, "no gun is set to change in the ini, nothing written");
         }
@@ -451,6 +488,7 @@ public:
         if (!stopped_) {
             pellet_pass(b);
             burst_pass(b);
+            falloff_pass(b);
         }
     }
 
@@ -465,12 +503,15 @@ public:
             any = any || w != 0;
         for (const std::uint64_t w : bwritten_)
             any = any || w != 0;
+        for (const std::uint64_t w : fwritten_)
+            any = any || w != 0;
         if (!any)
             return;
         const Find list = load_list();
         restore_accuracy(list);
         restore_pellets(list);
         restore_bursts(list);
+        restore_falloff(list);
     }
 
 private:
@@ -678,6 +719,97 @@ private:
                 ok ? "%s spread restored to %.3f, alt3 restored to %.3f, aimError restored to %.3f"
                    : "could not restore %s spread %.3f, alt3 %.3f, aimError %.3f",
                 kGuns[i].name, d(stock[0]), d(stock[1]), d(stock[2]));
+        }
+    }
+
+    // Every shotgun: less damage lost over distance. Stock is what the gun holds when first seen (it differs per
+    // gun and is logged). A gun that does not look as expected is left alone; it never touches the other paths.
+    void falloff_pass(const std::array<Block, kGuns.size()>& b)
+    {
+        if (!cfg_.falloff)
+            return;
+        for (std::size_t i = 0; i < kGuns.size(); ++i) {
+            if (!(kGuns[i].batch > 0.0f) || fskip_[i] || b[i].data == 0)
+                continue;
+            const std::uint64_t at = b[i].data;
+            Range r{};
+            if (!get(at + kRange, r)) {
+                fskip_[i] = true;
+                say(true, "%s damage range is not readable, left alone", kGuns[i].name);
+                continue;
+            }
+            if (fwritten_[i] == at && same(r[5], fours_[i]) && same(r[6], fours_[i])) {
+                fstreak_[i].seen_ours();
+                continue;
+            }
+            fstreak_[i].lost();
+            if (r == Range{})
+                continue; // not loaded yet
+            bool shared = false;
+            for (std::size_t j = 0; j < kGuns.size(); ++j)
+                shared = shared || (j != i && b[j].data == at);
+            if (!range_ok(r) || shared) {
+                fskip_[i] = true;
+                say(true, "%s damage range is not what was expected%s (%.2f %.2f %.2f %.2f %.2f %.3f %.3f %.2f), left alone",
+                    kGuns[i].name, shared ? ", shared" : "", d(r[0]), d(r[1]), d(r[2]), d(r[3]), d(r[4]), d(r[5]),
+                    d(r[6]), d(r[7]));
+                continue;
+            }
+            const float want = end_factor(*cfg_.falloff, r[4]);
+            if (r[5] >= want) {
+                fskip_[i] = true;
+                say(false, "%s damage range %.1f to %.1f m, %.3f left at the end: already enough, left alone",
+                    kGuns[i].name, d(r[0]), d(r[4]), d(r[5]));
+                continue;
+            }
+            if (fstreak_[i].rewrites >= kMaxWrites || !mem_.writable(at + kEndFactor, sizeof(float)) ||
+                !mem_.writable(at + kEndFactor2, sizeof(float))) {
+                fskip_[i] = true;
+                say(true, "%s damage range is not writable or keeps being put back, giving up", kGuns[i].name);
+                continue;
+            }
+            ++fwrites_[i];
+            fstreak_[i].wrote();
+            fstock_[i] = r[5];
+            fours_[i] = want;
+            fwritten_[i] = at;
+            Range now{};
+            bool held = mem_.write(at + kEndFactor, want);
+            held = mem_.write(at + kEndFactor2, want) && held;
+            held = get(at + kRange, now) && held && same(now[5], want) && same(now[6], want);
+            if (!held) {
+                fskip_[i] = true;
+                bool back = mem_.write(at + kEndFactor, r[5]);
+                back = mem_.write(at + kEndFactor2, r[5]) && back;
+                if (back)
+                    fwritten_[i] = 0;
+                say(true, "%s damage range write did not hold; %s", kGuns[i].name,
+                    back ? "stock value put back" : "could NOT put the stock value back");
+                continue;
+            }
+            say(false, "%s damage range %.1f to %.1f m, left at the end %.3f -> %.3f, read back %.3f%s", kGuns[i].name,
+                d(r[0]), d(r[4]), d(r[5]), d(want), d(now[5]), fwrites_[i] > 1 ? " (the game had reloaded it)" : "");
+        }
+    }
+
+    void restore_falloff(Find list)
+    {
+        for (std::size_t i = 0; i < kGuns.size(); ++i) {
+            if (fwritten_[i] == 0)
+                continue;
+            const std::uint64_t at = fwritten_[i];
+            fwritten_[i] = 0;
+            const Block t = find(kGuns[i].hash, list);
+            Range r{};
+            if (t.data != at || !get(at + kRange, r) || !same(r[5], fours_[i]) || !same(r[6], fours_[i])) {
+                say(false, "%s damage range was reloaded or changed, nothing to restore", kGuns[i].name);
+                continue;
+            }
+            bool ok = mem_.writable(at + kEndFactor, sizeof(float)) && mem_.writable(at + kEndFactor2, sizeof(float));
+            ok = ok && mem_.write(at + kEndFactor, fstock_[i]);
+            ok = ok && mem_.write(at + kEndFactor2, fstock_[i]);
+            say(!ok, ok ? "%s damage range restored to %.3f" : "could not restore %s damage range %.3f", kGuns[i].name,
+                d(fstock_[i]));
         }
     }
 
@@ -1005,6 +1137,11 @@ private:
     std::array<std::uint64_t, kGuns.size()> written_{}; // per gun: the accuracy block that holds our values
     std::array<std::uint64_t, kGuns.size()> pwritten_{}; // per gun: the weapon data that holds our pellet spread
     std::array<std::uint64_t, kGuns.size()> bwritten_{}; // per gun: the weapon data that holds our burst
+    std::array<int, kGuns.size()> fwrites_{};
+    std::array<Streak, kGuns.size()> fstreak_{};
+    std::array<bool, kGuns.size()> fskip_{};
+    std::array<float, kGuns.size()> fstock_{}, fours_{};
+    std::array<std::uint64_t, kGuns.size()> fwritten_{}; // per gun: the weapon data that holds our damage range
 };
 
 } // namespace gunstats

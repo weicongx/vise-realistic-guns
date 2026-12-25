@@ -1,4 +1,4 @@
-# vise-gunstats 0.5.0
+# vise-gunstats 0.6.0
 
 Makes guns shoot tighter by changing three floats in a gun's loaded accuracy data, the shotguns' pellet spread, and the burst of the two guns that have one. Memory only: no game file is edited.
 All 40 guns can be set. Variants that share their data with another gun (the KZ-59 and the Hind, for example) change
@@ -36,6 +36,9 @@ targets are estimates (marked `est.` in the ini), because no measured figure was
   removes the pause). A line for a gun without a burst, or a value that is not a whole number from 2 to 30 (also `stock`),
   is not understood and counts as a bad line. The shipped ini sets only the DSG to 2 (B&T MP9, which is full auto in real
   life); the Heathen is not enabled.
+- `[pellet_falloff]` (new in 0.6.0): `loss_per_m`, 0.001 to 0.1, shotguns only. The share of its speed, and so of its damage in these
+  mods, that a pellet loses every meter. The mod turns it into the damage left at the gun's own maximum range and only ever raises
+  that. The shipped 0.0075 is about 25% less at 40 yards. Without the line the game's own drop-off stays.
 - It applies to every copy of the gun in the game, also the ones other people carry.
 - The startup line in `vise.log` shows all counts: `N gun(s) set to change, M pellet spread(s) set to change, K burst
   setting(s) set to change`.
